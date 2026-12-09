@@ -1,0 +1,188 @@
+<!doctype html>
+<html lang="nl">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Relatiekaart</title>
+  <link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css">
+  <link rel="stylesheet" href="https://unpkg.com/leaflet.markercluster@1.5.3/dist/MarkerCluster.css">
+  <link rel="stylesheet" href="https://unpkg.com/leaflet.markercluster@1.5.3/dist/MarkerCluster.Default.css">
+  <link rel="stylesheet" href="style.css">
+</head>
+<body>
+  <!-- Inloggen / eerste keer instellen -->
+  <div id="auth" class="auth hidden">
+    <form id="authForm" class="card auth-card">
+      <h1>Relatiekaart</h1>
+      <p id="authIntro" class="muted"></p>
+      <label id="authNameRow" class="hidden">Je naam (zoals anderen hem zien)
+        <input name="name" autocomplete="name">
+      </label>
+      <label>Gebruikersnaam
+        <input name="username" autocomplete="username" required>
+      </label>
+      <label>Wachtwoord
+        <input name="password" type="password" autocomplete="current-password" required>
+      </label>
+      <p id="authError" class="error"></p>
+      <button class="primary" id="authBtn">Inloggen</button>
+    </form>
+  </div>
+
+  <!-- De app -->
+  <div id="app" class="hidden">
+    <header class="topbar">
+      <strong class="brand">Relatiekaart</strong>
+      <nav class="tabs">
+        <button data-view="locations" class="active">Adressen</button>
+        <button data-view="actions">Actiepunten <span id="actionCount" class="badge"></span></button>
+        <button data-view="admin" class="admin-only hidden">Beheer</button>
+      </nav>
+      <div class="user">
+        <span id="userName"></span>
+        <button id="pwBtn" class="link">Wachtwoord</button>
+        <button id="logoutBtn" class="link">Uitloggen</button>
+      </div>
+    </header>
+
+    <div class="filters">
+      <select id="searchIn" title="Waarin zoeken?">
+        <option value="all">Zoek in alles</option>
+        <option value="name">Bedrijfsnaam</option>
+        <option value="address">Adres / plaats</option>
+        <option value="contact">Contactgegevens</option>
+      </select>
+      <input id="search" type="search" placeholder="Zoek op bedrijf, plaats, persoon, telefoon of tekst…">
+      <select id="catFilter"><option value="">Alle segmenten</option></select>
+      <select id="sortBy">
+        <option value="name">Sorteer op naam</option>
+        <option value="recent">Laatst bezocht eerst</option>
+      </select>
+      <button id="newLocBtn" class="primary">+ Nieuw adres</button>
+    </div>
+
+    <main>
+      <section id="view-locations" class="view">
+        <div class="mobile-switch">
+          <button data-pane="list" class="active">Lijst</button>
+          <button data-pane="map">Kaart</button>
+        </div>
+        <div class="split">
+          <div id="listPane" class="pane list-pane">
+            <div id="listCount" class="muted small"></div>
+            <ul id="locList" class="loc-list"></ul>
+          </div>
+          <div id="mapPane" class="pane map-pane"><div id="map"></div></div>
+        </div>
+      </section>
+
+      <section id="view-actions" class="view hidden">
+        <div class="narrow">
+          <div class="row-between">
+            <h2>Actiepunten</h2>
+            <label class="inline"><input type="checkbox" id="showDone"> Ook afgeronde tonen</label>
+          </div>
+          <p class="muted small">Het zoekveld bovenaan werkt hier ook, bijvoorbeeld op "Erik" of een plaatsnaam.</p>
+          <ul id="actionList" class="action-list"></ul>
+        </div>
+      </section>
+
+      <section id="view-admin" class="view hidden">
+        <div class="narrow">
+          <h2>Gebruikers</h2>
+          <table class="users">
+            <thead><tr><th>Naam</th><th>Gebruikersnaam</th><th>Rol</th><th>Status</th><th></th></tr></thead>
+            <tbody id="userRows"></tbody>
+          </table>
+          <form id="newUserForm" class="card form-grid">
+            <h3>Nieuwe gebruiker</h3>
+            <label>Naam <input name="name" required></label>
+            <label>Gebruikersnaam <input name="username" required></label>
+            <label>Startwachtwoord (min. 8 tekens) <input name="password" required minlength="8"></label>
+            <label>Rol
+              <select name="role"><option value="user">Gebruiker</option><option value="admin">Beheerder</option></select>
+            </label>
+            <p class="error" id="newUserError"></p>
+            <button class="primary">Gebruiker toevoegen</button>
+          </form>
+
+          <h2>Gegevens inlezen uit Google My Maps</h2>
+          <div class="card">
+            <p>Kies het <b>.kml</b>-bestand dat je uit Google My Maps hebt geëxporteerd.</p>
+            <input type="file" id="kmlFile" accept=".kml,application/vnd.google-earth.kml+xml,text/xml">
+            <div class="radio">
+              <label><input type="radio" name="importMode" value="new" checked> Alleen adressen toevoegen die er nog niet zijn (zelfde naam wordt overgeslagen)</label>
+              <label><input type="radio" name="importMode" value="replace"> Alles wissen en opnieuw inlezen <span class="error">(ook verslagen die in de app zijn toegevoegd!)</span></label>
+            </div>
+            <button id="importBtn" class="primary">Inlezen</button>
+            <p id="importStatus"></p>
+          </div>
+
+          <h2>Adressen opzoeken</h2>
+          <div class="card">
+            <p>De export van Google My Maps bevat alleen de plek op de kaart, geen adres. Met deze knop zoekt de app
+              voor elk adres zonder adresregel de straat, postcode en plaats op (via OpenStreetMap).
+              Dat gaat met één adres per seconde, dus reken op een paar minuten. Laat deze pagina zolang open.</p>
+            <button id="geocodeBtn" class="primary">Adressen opzoeken</button>
+            <p id="geocodeStatus"></p>
+          </div>
+
+          <h2>Gegevens downloaden</h2>
+          <div class="card">
+            <p><b>Voor Google My Maps:</b> per adres de algemene info en de 3 nieuwste verslagen, kort genoeg zodat My Maps niets afkapt.
+              Onderaan elk punt staat een link naar deze app voor de volledige historie.</p>
+            <a class="button primary" href="/api/export?kort=1">Download KML voor My Maps</a>
+            <p style="margin-top:16px"><b>Volledige back-up:</b> alles, ook hele lange verslagen.</p>
+            <a class="button" href="/api/export">Download volledige KML</a>
+          </div>
+        </div>
+      </section>
+    </main>
+  </div>
+
+  <!-- Detail van een adres -->
+  <aside id="detail" class="detail hidden">
+    <div class="detail-head">
+      <button id="detailClose" class="link">✕ Sluiten</button>
+      <div class="detail-buttons">
+        <button id="editLocBtn">Bewerken</button>
+        <button id="deleteLocBtn" class="danger admin-only hidden">Verwijderen</button>
+      </div>
+    </div>
+    <div id="detailBody" class="detail-body"></div>
+  </aside>
+
+  <!-- Formulier adres -->
+  <div id="locModal" class="modal hidden">
+    <form id="locForm" class="card modal-card">
+      <h2 id="locFormTitle">Adres</h2>
+      <label>Naam <input name="name" required></label>
+      <label>Segment <input name="category" list="catList" placeholder="Kies of typ een nieuw segment"></label>
+      <label>Adres <input name="address" placeholder="Straat + nummer, postcode, plaats"></label>
+      <datalist id="catList"></datalist>
+      <label>Algemene info (contactpersonen, telefoon, e-mail, website)
+        <textarea name="info" rows="5"></textarea>
+      </label>
+      <div class="geo">
+        <label>Plek op de kaart: zoek het adres of klik op de kaart (het adres wordt dan ingevuld)
+          <div class="row"><input id="geoQuery" placeholder="Straat, plaats"><button type="button" id="geoBtn">Zoek</button></div>
+        </label>
+        <p id="geoMsg" class="muted small"></p>
+        <div id="miniMap"></div>
+        <input type="hidden" name="lat"><input type="hidden" name="lng">
+      </div>
+      <p class="error" id="locError"></p>
+      <div class="row-between">
+        <button type="button" id="locCancel">Annuleren</button>
+        <button class="primary">Opslaan</button>
+      </div>
+    </form>
+  </div>
+
+  <div id="toast" class="toast hidden"></div>
+
+  <script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"></script>
+  <script src="https://unpkg.com/leaflet.markercluster@1.5.3/dist/leaflet.markercluster.js"></script>
+  <script src="app.js"></script>
+</body>
+</html>

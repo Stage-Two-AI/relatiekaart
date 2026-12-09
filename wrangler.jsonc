@@ -1,0 +1,9 @@
+{
+  "name": "d08-relatiekaart",
+  "main": "src/index.js",
+  "compatibility_date": "2025-06-01",
+  "assets": { "directory": "./public", "binding": "ASSETS", "run_worker_first": ["/api/*"] },
+  "d1_databases": [
+    { "binding": "DB", "database_name": "d08-relatiekaart", "database_id": "1264500d-d7b9-46c8-9cb2-4be8d3a278c4" }
+  ]
+}
